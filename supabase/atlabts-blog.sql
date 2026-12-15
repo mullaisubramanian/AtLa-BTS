@@ -1,20 +1,10 @@
--- AtLa/BTS — Blog schema, RLS policies, and blog-images Storage bucket
--- Review this SQL, then run it in the Supabase SQL Editor before testing/publishing.
+-- AtLa/BTS — Blog table, RLS policies, and blog-images Storage bucket
+-- Assumes staff_role ('editor'), public.is_editor(), public.is_staff(),
+-- public.is_admin(), and public.set_updated_at() already exist.
 
 begin;
 
--- Ensure updated_at helper exists (already created in base schema, safe to re-run)
-create or replace function public.set_updated_at()
-returns trigger
-language plpgsql
-as $$
-begin
-  new.updated_at = now();
-  return new;
-end;
-$$;
-
--- 1. Blog posts table
+-- 1. Table: public.blog_posts
 create table if not exists public.blog_posts (
   id uuid primary key default gen_random_uuid(),
   created_at timestamptz not null default now(),
@@ -40,8 +30,9 @@ create table if not exists public.blog_posts (
   seo_title text check (seo_title is null or char_length(seo_title) <= 60),
   seo_description text check (seo_description is null or char_length(seo_description) <= 155),
   author_name text not null default 'AtLa/BTS Team',
-  status text not null default 'draft' check (status in ('draft', 'published')),
-  published_at timestamptz
+  status text not null default 'draft' check (status in ('draft', 'review', 'published')),
+  published_at timestamptz,
+  created_by uuid references auth.users(id) on delete set null default auth.uid()
 );
 
 create index if not exists idx_blog_posts_status_published_at
@@ -49,6 +40,9 @@ create index if not exists idx_blog_posts_status_published_at
 
 create index if not exists idx_blog_posts_category
   on public.blog_posts (category);
+
+create index if not exists idx_blog_posts_created_by
+  on public.blog_posts (created_by);
 
 drop trigger if exists trg_blog_posts_upd on public.blog_posts;
 create trigger trg_blog_posts_upd
@@ -74,50 +68,72 @@ create trigger trg_blog_posts_published_at
   for each row
   execute function public.sync_blog_published_at();
 
--- 2. Row Level Security on blog_posts
+-- 2. Row Level Security on public.blog_posts
 alter table public.blog_posts enable row level security;
 
 revoke all on public.blog_posts from anon, authenticated;
 grant select on public.blog_posts to anon;
 grant select, insert, update, delete on public.blog_posts to authenticated;
 
-drop policy if exists "anon read published blog posts" on public.blog_posts;
-create policy "anon read published blog posts"
+-- Everyone (anon + authenticated): SELECT published posts
+drop policy if exists "public read published blog posts" on public.blog_posts;
+create policy "public read published blog posts"
   on public.blog_posts
   for select
-  to anon
+  to anon, authenticated
   using (status = 'published');
 
-drop policy if exists "staff read all blog posts" on public.blog_posts;
-create policy "staff read all blog posts"
+-- Editor: SELECT own rows only while status is 'draft' or 'review'
+drop policy if exists "editor read own draft or review blog posts" on public.blog_posts;
+create policy "editor read own draft or review blog posts"
   on public.blog_posts
   for select
   to authenticated
-  using (status = 'published' or public.is_staff());
+  using (
+    public.is_editor()
+    and created_by = auth.uid()
+    and status in ('draft', 'review')
+  );
 
-drop policy if exists "staff insert blog posts" on public.blog_posts;
-create policy "staff insert blog posts"
+-- Editor: INSERT own rows with status 'draft' or 'review' only
+drop policy if exists "editor insert own blog posts" on public.blog_posts;
+create policy "editor insert own blog posts"
   on public.blog_posts
   for insert
   to authenticated
-  with check (public.is_staff());
+  with check (
+    public.is_editor()
+    and created_by = auth.uid()
+    and status in ('draft', 'review')
+  );
 
-drop policy if exists "staff update blog posts" on public.blog_posts;
-create policy "staff update blog posts"
+-- Editor: UPDATE own rows only while status is 'draft' or 'review'; target status 'draft' or 'review' only
+drop policy if exists "editor update own draft or review blog posts" on public.blog_posts;
+create policy "editor update own draft or review blog posts"
   on public.blog_posts
   for update
   to authenticated
-  using (public.is_staff())
-  with check (public.is_staff());
+  using (
+    public.is_editor()
+    and created_by = auth.uid()
+    and status in ('draft', 'review')
+  )
+  with check (
+    public.is_editor()
+    and created_by = auth.uid()
+    and status in ('draft', 'review')
+  );
 
-drop policy if exists "staff delete blog posts" on public.blog_posts;
-create policy "staff delete blog posts"
+-- Admin: full access (publish, unpublish, delete, edit any row)
+drop policy if exists "admin all blog posts" on public.blog_posts;
+create policy "admin all blog posts"
   on public.blog_posts
-  for delete
+  for all
   to authenticated
-  using (public.is_staff());
+  using (public.is_admin())
+  with check (public.is_admin());
 
--- 3. Storage bucket: blog-images (public read, staff upload, jpg/png/webp, max 2 MB)
+-- 3. Storage bucket: blog-images (public read; editor + admin upload; jpg/png/webp; max 2 MB)
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'blog-images',
@@ -138,38 +154,38 @@ create policy "Public read blog-images"
   to public
   using (bucket_id = 'blog-images');
 
-drop policy if exists "Staff upload blog-images" on storage.objects;
-create policy "Staff upload blog-images"
+drop policy if exists "Editor and admin upload blog-images" on storage.objects;
+create policy "Editor and admin upload blog-images"
   on storage.objects
   for insert
   to authenticated
   with check (
     bucket_id = 'blog-images'
-    and public.is_staff()
+    and (public.is_editor() or public.is_admin())
   );
 
-drop policy if exists "Staff update blog-images" on storage.objects;
-create policy "Staff update blog-images"
+drop policy if exists "Admin update blog-images" on storage.objects;
+create policy "Admin update blog-images"
   on storage.objects
   for update
   to authenticated
   using (
     bucket_id = 'blog-images'
-    and public.is_staff()
+    and public.is_admin()
   )
   with check (
     bucket_id = 'blog-images'
-    and public.is_staff()
+    and public.is_admin()
   );
 
-drop policy if exists "Staff delete blog-images" on storage.objects;
-create policy "Staff delete blog-images"
+drop policy if exists "Admin delete blog-images" on storage.objects;
+create policy "Admin delete blog-images"
   on storage.objects
   for delete
   to authenticated
   using (
     bucket_id = 'blog-images'
-    and public.is_staff()
+    and public.is_admin()
   );
 
 commit;

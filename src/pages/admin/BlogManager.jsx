@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useModals } from '../../context/ModalContext';
+import Icon from '../../components/Icon';
 import {
   BLOG_CATEGORIES,
   CATEGORY_COLOR_MAP,
+  countWords,
   estimateReadingTime,
+  evaluateBlogChecklist,
   formatBlogDate,
   slugify,
 } from '../../data/blog';
@@ -17,7 +20,13 @@ import {
 import BlogContent from '../../components/blog/BlogContent';
 import './BlogManager.css';
 
-function createEmptyDraft() {
+const STATUS_META = {
+  draft: { label: 'Draft', color: '#64748b' },
+  review: { label: 'In Review', color: '#d97706' },
+  published: { label: 'Published', color: '#0fb5ad' },
+};
+
+function createEmptyDraft(currentUserId = null) {
   return {
     id: null,
     title: '',
@@ -33,10 +42,11 @@ function createEmptyDraft() {
     author_name: 'AtLa/BTS Team',
     status: 'draft',
     published_at: null,
+    created_by: currentUserId,
   };
 }
 
-export default function BlogManager() {
+export default function BlogManager({ isAdmin = false, isEditor = false, currentUserId = null }) {
   const { showToast } = useModals();
 
   const [posts, setPosts] = useState([]);
@@ -47,13 +57,14 @@ export default function BlogManager() {
 
   // Editor state
   const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState(createEmptyDraft);
+  const [form, setForm] = useState(() => createEmptyDraft(currentUserId));
   const [slugLocked, setSlugLocked] = useState(false);
   const [tagInput, setTagInput] = useState('');
   const [viewMode, setViewMode] = useState('split'); // 'edit' | 'split' | 'preview'
   const [saving, setSaving] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadingInline, setUploadingInline] = useState(false);
+  const [showChecklistErrors, setShowChecklistErrors] = useState(false);
 
   // Inline link / image insert bars inside editor toolbar
   const [toolbarModal, setToolbarModal] = useState(null); // 'link' | 'image' | null
@@ -84,12 +95,14 @@ export default function BlogManager() {
 
   const statusCounts = useMemo(() => {
     let draft = 0;
+    let review = 0;
     let published = 0;
     posts.forEach((p) => {
       if (p.status === 'published') published += 1;
+      else if (p.status === 'review') review += 1;
       else draft += 1;
     });
-    return { all: posts.length, draft, published };
+    return { all: posts.length, draft, review, published };
   }, [posts]);
 
   const filteredPosts = useMemo(() => {
@@ -97,18 +110,25 @@ export default function BlogManager() {
     return posts.filter((p) => {
       if (statusFilter !== 'all' && p.status !== statusFilter) return false;
       if (q) {
-        const hay = `${p.title || ''} ${p.slug || ''} ${p.category || ''} ${(p.tags || []).join(' ')}`.toLowerCase();
+        const hay = `${p.title || ''} ${p.slug || ''} ${p.author_name || ''} ${p.category || ''} ${(p.tags || []).join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
   }, [posts, statusFilter, query]);
 
+  const checklist = useMemo(() => evaluateBlogChecklist(form), [form]);
+  const checklistAllPassed = checklist.every((item) => item.passed);
+  const wordCount = useMemo(() => countWords(form.content), [form.content]);
+
+  const isReadOnlyForEditor = isEditor && !isAdmin && form.status === 'published';
+
   const startNewPost = () => {
-    setForm(createEmptyDraft());
+    setForm(createEmptyDraft(currentUserId));
     setSlugLocked(false);
     setTagInput('');
     setToolbarModal(null);
+    setShowChecklistErrors(false);
     setEditing(true);
   };
 
@@ -128,10 +148,12 @@ export default function BlogManager() {
       author_name: post.author_name || 'AtLa/BTS Team',
       status: post.status || 'draft',
       published_at: post.published_at || null,
+      created_by: post.created_by || currentUserId,
     });
     setSlugLocked(true);
     setTagInput('');
     setToolbarModal(null);
+    setShowChecklistErrors(false);
     setEditing(true);
   };
 
@@ -317,7 +339,7 @@ export default function BlogManager() {
     }
   };
 
-  const validateForSave = () => {
+  const validateBasicSave = () => {
     if (!form.title.trim()) {
       showToast('Please enter a post title.');
       return false;
@@ -342,9 +364,26 @@ export default function BlogManager() {
     return cleanSlug;
   };
 
-  const persistPost = async (nextStatus, { triggerRebuild = false, actionLabel = '' } = {}) => {
-    const cleanSlug = validateForSave();
+  const persistPost = async (
+    nextStatus,
+    { requireChecklist = false, triggerRebuild = false, actionLabel = '' } = {}
+  ) => {
+    if (isReadOnlyForEditor) return;
+
+    const cleanSlug = validateBasicSave();
     if (!cleanSlug) return;
+
+    if (requireChecklist && !checklistAllPassed) {
+      setShowChecklistErrors(true);
+      const missing = checklist.filter((c) => !c.passed).map((c) => c.label);
+      showToast(`Complete the submit checklist first: ${missing[0]}`);
+      return;
+    }
+
+    if (nextStatus === 'published' && !isAdmin) {
+      showToast('Only admins can publish posts.');
+      return;
+    }
 
     // Flush any leftover tag input before saving
     let finalTags = [...form.tags];
@@ -369,6 +408,7 @@ export default function BlogManager() {
       slug: cleanSlug,
       tags: finalTags,
       status: nextStatus,
+      created_by: form.created_by || currentUserId,
       published_at:
         nextStatus === 'published'
           ? form.published_at || new Date().toISOString()
@@ -396,10 +436,12 @@ export default function BlogManager() {
       author_name: data.author_name || 'AtLa/BTS Team',
       status: data.status || 'draft',
       published_at: data.published_at || null,
+      created_by: data.created_by || currentUserId,
     });
     setSlugLocked(true);
+    setShowChecklistErrors(false);
 
-    if (triggerRebuild) {
+    if (triggerRebuild && isAdmin) {
       const { error: rebuildError } = await triggerVercelRebuild({
         action: actionLabel || nextStatus,
         slug: data.slug,
@@ -407,22 +449,29 @@ export default function BlogManager() {
       setSaving(false);
       if (rebuildError) {
         showToast(
-          `Post ${nextStatus === 'published' ? 'published' : 'unpublished'}, but Vercel rebuild trigger failed: ${rebuildError.message || 'check Edge Function secret'}`
+          `Post ${nextStatus === 'published' ? 'published' : 'unpublished'}, but rebuild trigger failed: ${rebuildError.message || 'check Edge Function secret'}`
         );
       } else {
         showToast(
-          `Post ${nextStatus === 'published' ? 'published' : 'unpublished'} and site rebuild triggered.`
+          `Post ${nextStatus === 'published' ? 'published' : 'unpublished'} and rebuild triggered.`
         );
       }
     } else {
       setSaving(false);
-      showToast(nextStatus === 'draft' ? 'Draft saved.' : 'Published post updated.');
+      if (nextStatus === 'review') {
+        showToast('Submitted for admin review.');
+      } else if (nextStatus === 'draft') {
+        showToast('Draft saved.');
+      } else {
+        showToast('Post updated.');
+      }
     }
 
     loadPosts();
   };
 
   const openDeleteConfirm = () => {
+    if (!isAdmin) return;
     deleteDialogRef.current?.showModal();
   };
 
@@ -431,7 +480,7 @@ export default function BlogManager() {
     if (!dialog) return;
     const choice = dialog.returnValue;
     dialog.returnValue = '';
-    if (choice !== 'delete' || !form.id) return;
+    if (choice !== 'delete' || !form.id || !isAdmin) return;
 
     const wasPublished = form.status === 'published';
     const deletedSlug = form.slug;
@@ -460,6 +509,7 @@ export default function BlogManager() {
     form.excerpt ||
     'Read insights from AtLa/BTS on AI, digital growth, branding, automation and software.'
   ).trim();
+  const currentStatusMeta = STATUS_META[form.status] || STATUS_META.draft;
 
   if (editing) {
     return (
@@ -472,15 +522,10 @@ export default function BlogManager() {
               style={{ padding: '8px 14px', fontSize: '0.82rem' }}
               onClick={() => setEditing(false)}
             >
-              ← Back to posts
+              Back to posts
             </button>
-            <span
-              className="adm-pill"
-              style={{
-                background: form.status === 'published' ? '#0fb5ad' : '#64748b',
-              }}
-            >
-              {form.status === 'published' ? 'Published' : 'Draft'}
+            <span className="adm-pill" style={{ background: currentStatusMeta.color }}>
+              {currentStatusMeta.label}
             </span>
             {form.id && form.status === 'published' && form.slug && (
               <a
@@ -489,7 +534,7 @@ export default function BlogManager() {
                 rel="noopener noreferrer"
                 className="blog-adm-view-link"
               >
-                Open post ↗
+                Open post
               </a>
             )}
           </div>
@@ -512,7 +557,30 @@ export default function BlogManager() {
               ))}
             </div>
 
-            {form.status === 'draft' ? (
+            {isEditor && !isAdmin && !isReadOnlyForEditor && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-neu"
+                  disabled={saving}
+                  onClick={() => persistPost('draft')}
+                >
+                  {saving ? 'Saving…' : 'Save draft'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={saving}
+                  onClick={() =>
+                    persistPost('review', { requireChecklist: true, actionLabel: 'review' })
+                  }
+                >
+                  {saving ? 'Submitting…' : 'Submit for review'}
+                </button>
+              </>
+            )}
+
+            {isAdmin && form.status !== 'published' && (
               <>
                 <button
                   type="button"
@@ -533,7 +601,9 @@ export default function BlogManager() {
                   {saving ? 'Publishing…' : 'Publish'}
                 </button>
               </>
-            ) : (
+            )}
+
+            {isAdmin && form.status === 'published' && (
               <>
                 <button
                   type="button"
@@ -558,7 +628,7 @@ export default function BlogManager() {
               </>
             )}
 
-            {form.id && (
+            {isAdmin && form.id && (
               <button
                 type="button"
                 className="btn blog-adm-delete-btn"
@@ -570,6 +640,12 @@ export default function BlogManager() {
             )}
           </div>
         </div>
+
+        {isReadOnlyForEditor && (
+          <div className="glass blog-adm-readonly-banner">
+            This post is already published. Only an admin can modify or unpublish live articles.
+          </div>
+        )}
 
         <div className={`blog-adm-workspace mode-${viewMode}`}>
           {viewMode !== 'preview' && (
@@ -583,6 +659,7 @@ export default function BlogManager() {
                     <input
                       id="blog-title"
                       type="text"
+                      disabled={isReadOnlyForEditor}
                       value={form.title}
                       onChange={(e) => handleTitleChange(e.target.value)}
                       placeholder="e.g. How AI Automation Cuts SME Ops Costs by 40%"
@@ -597,12 +674,14 @@ export default function BlogManager() {
                       <input
                         id="blog-slug"
                         type="text"
+                        disabled={isReadOnlyForEditor}
                         value={form.slug}
                         onChange={(e) => handleSlugChange(e.target.value)}
                         placeholder="how-ai-automation-cuts-sme-ops-costs"
                       />
                       <button
                         type="button"
+                        disabled={isReadOnlyForEditor}
                         className="btn btn-neu blog-adm-mini-btn"
                         onClick={() => {
                           setSlugLocked(false);
@@ -619,6 +698,7 @@ export default function BlogManager() {
                     <div className="select-wrap">
                       <select
                         id="blog-category"
+                        disabled={isReadOnlyForEditor}
                         value={form.category}
                         onChange={(e) => setForm((prev) => ({ ...prev, category: e.target.value }))}
                       >
@@ -639,6 +719,7 @@ export default function BlogManager() {
                     <input
                       id="blog-author"
                       type="text"
+                      disabled={isReadOnlyForEditor}
                       value={form.author_name}
                       onChange={(e) =>
                         setForm((prev) => ({ ...prev, author_name: e.target.value }))
@@ -653,35 +734,41 @@ export default function BlogManager() {
                       {form.tags.map((tag) => (
                         <span key={tag} className="blog-adm-tag-chip">
                           {tag}
-                          <button
-                            type="button"
-                            aria-label={`Remove tag ${tag}`}
-                            onClick={() => removeTag(tag)}
-                          >
-                            ×
-                          </button>
+                          {!isReadOnlyForEditor && (
+                            <button
+                              type="button"
+                              aria-label={`Remove tag ${tag}`}
+                              onClick={() => removeTag(tag)}
+                            >
+                              ×
+                            </button>
+                          )}
                         </span>
                       ))}
-                      <input
-                        id="blog-tags"
-                        type="text"
-                        value={tagInput}
-                        onChange={(e) => setTagInput(e.target.value)}
-                        onKeyDown={handleTagKeyDown}
-                        onBlur={() => {
-                          if (tagInput.trim()) {
-                            addTagsFromString(tagInput);
-                            setTagInput('');
-                          }
-                        }}
-                        placeholder={form.tags.length === 0 ? 'AI, Growth, Workflows…' : 'Add tag…'}
-                      />
+                      {!isReadOnlyForEditor && (
+                        <input
+                          id="blog-tags"
+                          type="text"
+                          value={tagInput}
+                          onChange={(e) => setTagInput(e.target.value)}
+                          onKeyDown={handleTagKeyDown}
+                          onBlur={() => {
+                            if (tagInput.trim()) {
+                              addTagsFromString(tagInput);
+                              setTagInput('');
+                            }
+                          }}
+                          placeholder={form.tags.length === 0 ? 'AI, Growth, Workflows…' : 'Add tag…'}
+                        />
+                      )}
                     </div>
                   </div>
 
                   <div className="field field-full">
                     <div className="blog-adm-label-row">
-                      <label htmlFor="blog-excerpt">Excerpt (max 200 characters)</label>
+                      <label htmlFor="blog-excerpt">
+                        Excerpt (max 200 characters) <span className="req">*</span>
+                      </label>
                       <span className={`blog-adm-counter ${form.excerpt.length >= 190 ? 'warn' : ''}`}>
                         {form.excerpt.length} / 200
                       </span>
@@ -690,6 +777,7 @@ export default function BlogManager() {
                       id="blog-excerpt"
                       rows={2}
                       maxLength={200}
+                      disabled={isReadOnlyForEditor}
                       value={form.excerpt}
                       onChange={(e) => setForm((prev) => ({ ...prev, excerpt: e.target.value }))}
                       placeholder="Short summary displayed on the /blog grid and fallback meta description."
@@ -699,7 +787,9 @@ export default function BlogManager() {
               </div>
 
               <div className="glass blog-adm-card">
-                <h3>Cover Image</h3>
+                <h3>
+                  Cover Image <span className="req">*</span>
+                </h3>
                 <div className="blog-adm-cover-grid">
                   <div className="blog-adm-cover-controls">
                     <input
@@ -713,12 +803,16 @@ export default function BlogManager() {
                       <button
                         type="button"
                         className="btn btn-neu blog-adm-mini-btn"
-                        disabled={uploadingCover}
+                        disabled={uploadingCover || isReadOnlyForEditor}
                         onClick={() => coverInputRef.current?.click()}
                       >
-                        {uploadingCover ? 'Uploading…' : form.cover_url ? 'Replace cover' : 'Upload cover (JPG/PNG/WebP, max 2 MB)'}
+                        {uploadingCover
+                          ? 'Uploading…'
+                          : form.cover_url
+                          ? 'Replace cover'
+                          : 'Upload cover (JPG/PNG/WebP, max 2 MB)'}
                       </button>
-                      {form.cover_url && (
+                      {form.cover_url && !isReadOnlyForEditor && (
                         <button
                           type="button"
                           className="btn blog-adm-delete-btn blog-adm-mini-btn"
@@ -734,6 +828,7 @@ export default function BlogManager() {
                       <input
                         id="blog-cover-url"
                         type="url"
+                        disabled={isReadOnlyForEditor}
                         value={form.cover_url}
                         onChange={(e) =>
                           setForm((prev) => ({ ...prev, cover_url: e.target.value }))
@@ -743,10 +838,14 @@ export default function BlogManager() {
                     </div>
 
                     <div className="field" style={{ marginTop: '10px' }}>
-                      <label htmlFor="blog-cover-alt">Cover alt text</label>
+                      <label htmlFor="blog-cover-alt">
+                        Cover alt text <span className="req">*</span>
+                      </label>
                       <input
                         id="blog-cover-alt"
                         type="text"
+                        required
+                        disabled={isReadOnlyForEditor}
                         value={form.cover_alt}
                         onChange={(e) =>
                           setForm((prev) => ({ ...prev, cover_alt: e.target.value }))
@@ -767,55 +866,59 @@ export default function BlogManager() {
               <div className="glass blog-adm-card">
                 <div className="blog-adm-label-row">
                   <h3>Article Content</h3>
-                  <span className="blog-adm-counter">{readingTime.label}</span>
+                  <span className="blog-adm-counter">
+                    {wordCount} words · {readingTime.label}
+                  </span>
                 </div>
 
-                <div className="blog-adm-rte-toolbar" role="toolbar" aria-label="Formatting tools">
-                  <button type="button" onClick={() => prefixLine('## ')} title="Heading 2">
-                    H2
-                  </button>
-                  <button type="button" onClick={() => prefixLine('### ')} title="Heading 3">
-                    H3
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => insertAtCursor('**', '**', 'bold text')}
-                    title="Bold (Ctrl/Cmd+B)"
-                  >
-                    <strong>B</strong>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => insertAtCursor('*', '*', 'italic text')}
-                    title="Italic (Ctrl/Cmd+I)"
-                  >
-                    <em>I</em>
-                  </button>
-                  <button type="button" onClick={() => prefixLine('- ')} title="Bullet list">
-                    • List
-                  </button>
-                  <button type="button" onClick={() => prefixLine('1. ')} title="Numbered list">
-                    1. List
-                  </button>
-                  <button type="button" onClick={() => prefixLine('> ')} title="Blockquote">
-                    “ Quote
-                  </button>
-                  <button type="button" onClick={openLinkPopover} title="Insert link">
-                    Link
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setImageDraft({ alt: '', url: '' });
-                      setToolbarModal((prev) => (prev === 'image' ? null : 'image'));
-                    }}
-                    title="Insert image"
-                  >
-                    Image
-                  </button>
-                </div>
+                {!isReadOnlyForEditor && (
+                  <div className="blog-adm-rte-toolbar" role="toolbar" aria-label="Formatting tools">
+                    <button type="button" onClick={() => prefixLine('## ')} title="Heading 2">
+                      H2
+                    </button>
+                    <button type="button" onClick={() => prefixLine('### ')} title="Heading 3">
+                      H3
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => insertAtCursor('**', '**', 'bold text')}
+                      title="Bold (Ctrl/Cmd+B)"
+                    >
+                      <strong>B</strong>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => insertAtCursor('*', '*', 'italic text')}
+                      title="Italic (Ctrl/Cmd+I)"
+                    >
+                      <em>I</em>
+                    </button>
+                    <button type="button" onClick={() => prefixLine('- ')} title="Bullet list">
+                      List
+                    </button>
+                    <button type="button" onClick={() => prefixLine('1. ')} title="Numbered list">
+                      1. List
+                    </button>
+                    <button type="button" onClick={() => prefixLine('> ')} title="Blockquote">
+                      Quote
+                    </button>
+                    <button type="button" onClick={openLinkPopover} title="Insert link">
+                      Link
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setImageDraft({ alt: '', url: '' });
+                        setToolbarModal((prev) => (prev === 'image' ? null : 'image'));
+                      }}
+                      title="Insert image"
+                    >
+                      Image
+                    </button>
+                  </div>
+                )}
 
-                {toolbarModal === 'link' && (
+                {toolbarModal === 'link' && !isReadOnlyForEditor && (
                   <form className="blog-adm-inline-popover" onSubmit={applyLinkInsert}>
                     <input
                       type="text"
@@ -843,7 +946,7 @@ export default function BlogManager() {
                   </form>
                 )}
 
-                {toolbarModal === 'image' && (
+                {toolbarModal === 'image' && !isReadOnlyForEditor && (
                   <form className="blog-adm-inline-popover" onSubmit={applyImageInsert}>
                     <input
                       ref={inlineImageInputRef}
@@ -888,11 +991,12 @@ export default function BlogManager() {
 
                 <textarea
                   ref={contentRef}
+                  disabled={isReadOnlyForEditor}
                   className="blog-adm-content-area"
                   value={form.content}
                   onChange={(e) => setForm((prev) => ({ ...prev, content: e.target.value }))}
                   onKeyDown={handleEditorKeyDown}
-                  placeholder="Write your article here. Use the toolbar above for headings, bold, lists, links, images, and quotes…"
+                  placeholder="Write your article here. Use the toolbar above for H2, H3, bold, italic, lists, links, images, and quotes…"
                 />
               </div>
 
@@ -901,7 +1005,9 @@ export default function BlogManager() {
                 <div className="form-grid">
                   <div className="field field-full">
                     <div className="blog-adm-label-row">
-                      <label htmlFor="blog-seo-title">SEO Title (max 60 characters)</label>
+                      <label htmlFor="blog-seo-title">
+                        SEO Title (max 60 characters) <span className="req">*</span>
+                      </label>
                       <span className={`blog-adm-counter ${form.seo_title.length >= 55 ? 'warn' : ''}`}>
                         {form.seo_title.length} / 60
                       </span>
@@ -910,15 +1016,18 @@ export default function BlogManager() {
                       id="blog-seo-title"
                       type="text"
                       maxLength={60}
+                      disabled={isReadOnlyForEditor}
                       value={form.seo_title}
                       onChange={(e) => setForm((prev) => ({ ...prev, seo_title: e.target.value }))}
-                      placeholder="Defaults to post title if left blank"
+                      placeholder="Concise search title (max 60 chars)"
                     />
                   </div>
 
                   <div className="field field-full">
                     <div className="blog-adm-label-row">
-                      <label htmlFor="blog-seo-desc">SEO Description (max 155 characters)</label>
+                      <label htmlFor="blog-seo-desc">
+                        SEO Description (max 155 characters) <span className="req">*</span>
+                      </label>
                       <span
                         className={`blog-adm-counter ${
                           form.seo_description.length >= 145 ? 'warn' : ''
@@ -931,11 +1040,12 @@ export default function BlogManager() {
                       id="blog-seo-desc"
                       rows={2}
                       maxLength={155}
+                      disabled={isReadOnlyForEditor}
                       value={form.seo_description}
                       onChange={(e) =>
                         setForm((prev) => ({ ...prev, seo_description: e.target.value }))
                       }
-                      placeholder="Defaults to excerpt if left blank"
+                      placeholder="Compelling meta description for Google search results (max 155 chars)"
                     />
                   </div>
                 </div>
@@ -948,6 +1058,30 @@ export default function BlogManager() {
                   <div className="serp-title">{effectiveSeoTitle}</div>
                   <div className="serp-desc">{effectiveSeoDesc}</div>
                 </div>
+              </div>
+
+              <div className="glass blog-adm-card">
+                <div className="blog-adm-label-row">
+                  <h3>Submit Checklist</h3>
+                  <span className="blog-adm-counter">
+                    {checklist.filter((c) => c.passed).length} / {checklist.length} ready
+                  </span>
+                </div>
+                <ul className="blog-adm-checklist">
+                  {checklist.map((item) => (
+                    <li
+                      key={item.key}
+                      className={`blog-adm-check-item ${
+                        item.passed ? 'ok' : showChecklistErrors ? 'missing' : ''
+                      }`}
+                    >
+                      <span className="blog-adm-check-dot" aria-hidden="true">
+                        {item.passed && <Icon name="check" color="#fff" wrap={false} />}
+                      </span>
+                      <span>{item.label}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
             </div>
           )}
@@ -1022,6 +1156,7 @@ export default function BlogManager() {
           {[
             ['all', 'All', statusCounts.all],
             ['draft', 'Draft', statusCounts.draft],
+            ['review', 'In Review', statusCounts.review],
             ['published', 'Published', statusCounts.published],
           ].map(([key, label, count]) => (
             <button
@@ -1036,7 +1171,7 @@ export default function BlogManager() {
         </div>
 
         <button type="button" className="btn btn-primary" onClick={startNewPost}>
-          + New Post
+          New Post
         </button>
       </div>
 
@@ -1045,7 +1180,7 @@ export default function BlogManager() {
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search posts by title, slug, category, or tag…"
+          placeholder="Search posts by title, author, slug, category, or tag…"
           aria-label="Search blog posts"
         />
         <button
@@ -1069,7 +1204,7 @@ export default function BlogManager() {
           <thead>
             <tr>
               <th>Title</th>
-              <th>Category</th>
+              <th>Author</th>
               <th>Status</th>
               <th>Updated</th>
               <th>Actions</th>
@@ -1085,70 +1220,59 @@ export default function BlogManager() {
             ) : filteredPosts.length === 0 ? (
               <tr>
                 <td colSpan={5} style={{ textAlign: 'center', color: 'var(--muted)', padding: '28px' }}>
-                  No blog posts found. Click &ldquo;+ New Post&rdquo; to write your first article.
+                  No blog posts found. Click &ldquo;New Post&rdquo; to write your first article.
                 </td>
               </tr>
             ) : (
-              filteredPosts.map((post) => (
-                <tr key={post.id} onClick={() => openPostEditor(post)}>
-                  <td>
-                    <b>{post.title}</b>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
-                      /blog/{post.slug}
-                    </div>
-                  </td>
-                  <td>
-                    <span
-                      className="adm-pill"
-                      style={{
-                        background: CATEGORY_COLOR_MAP[post.category] || '#018087',
-                      }}
-                    >
-                      {post.category}
-                    </span>
-                  </td>
-                  <td>
-                    <span
-                      className="adm-pill"
-                      style={{
-                        background: post.status === 'published' ? '#0fb5ad' : '#64748b',
-                      }}
-                    >
-                      {post.status === 'published' ? 'Published' : 'Draft'}
-                    </span>
-                  </td>
-                  <td>
-                    {post.updated_at
-                      ? new Date(post.updated_at).toLocaleDateString('en-IN', {
-                          day: 'numeric',
-                          month: 'short',
-                          year: 'numeric',
-                        })
-                      : '—'}
-                  </td>
-                  <td onClick={(e) => e.stopPropagation()}>
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <button
-                        type="button"
-                        className="btn btn-neu blog-adm-mini-btn"
-                        onClick={() => openPostEditor(post)}
-                      >
-                        Edit
-                      </button>
-                      {post.status === 'published' && (
-                        <a
-                          href={`/blog/${post.slug}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
+              filteredPosts.map((post) => {
+                const stMeta = STATUS_META[post.status] || STATUS_META.draft;
+                return (
+                  <tr key={post.id} onClick={() => openPostEditor(post)}>
+                    <td>
+                      <b>{post.title}</b>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--muted)' }}>
+                        {post.category} · /blog/{post.slug}
+                      </div>
+                    </td>
+                    <td>{post.author_name || 'AtLa/BTS Team'}</td>
+                    <td>
+                      <span className="adm-pill" style={{ background: stMeta.color }}>
+                        {stMeta.label}
+                      </span>
+                    </td>
+                    <td>
+                      {post.updated_at
+                        ? new Date(post.updated_at).toLocaleDateString('en-IN', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                          })
+                        : '—'}
+                    </td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <button
+                          type="button"
                           className="btn btn-neu blog-adm-mini-btn"
+                          onClick={() => openPostEditor(post)}
                         >
-                          View ↗
-                        </a>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))
+                          {isEditor && !isAdmin && post.status === 'published' ? 'View' : 'Edit'}
+                        </button>
+                        {post.status === 'published' && (
+                          <a
+                            href={`/blog/${post.slug}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="btn btn-neu blog-adm-mini-btn"
+                          >
+                            Live
+                          </a>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>

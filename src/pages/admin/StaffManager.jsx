@@ -74,6 +74,7 @@ export default function StaffManager({ staffList, onRefresh }) {
                     <option value="admin">admin</option>
                     <option value="sales">sales</option>
                     <option value="viewer">viewer</option>
+                    <option value="editor">editor</option>
                   </select>
                 </td>
                 <td>{st.created_at ? new Date(st.created_at).toLocaleDateString('en-IN') : '—'}</td>

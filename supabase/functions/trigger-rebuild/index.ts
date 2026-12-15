@@ -49,14 +49,9 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: 'Unauthorized' }, 401);
   }
 
-  const { data: staff, error: staffError } = await supabase
-    .from('staff_profiles')
-    .select('id, role')
-    .eq('id', user.id)
-    .maybeSingle();
-
-  if (staffError || !staff) {
-    return jsonResponse({ error: 'Staff access required' }, 403);
+  const { data: isAdmin, error: adminErr } = await supabase.rpc('is_admin');
+  if (adminErr || isAdmin !== true) {
+    return jsonResponse({ error: 'Admin access required' }, 403);
   }
 
   const hookUrl = Deno.env.get('VERCEL_DEPLOY_HOOK');

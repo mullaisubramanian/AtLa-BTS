@@ -67,13 +67,17 @@ export default function AdminLayout() {
         return;
       }
       setStaffProfile(staff);
+      if (staff.role === 'editor') {
+        setSection('blog');
+      } else {
+        loadInbox();
+      }
       setCheckingAuth(false);
-      loadInbox();
     });
   }, [navigate, loadInbox]);
 
   useEffect(() => {
-    if (!supabase || !staffProfile) return;
+    if (!supabase || !staffProfile || staffProfile.role === 'editor') return;
 
     const channel = supabase
       .channel('admin-leads-realtime')
@@ -114,14 +118,16 @@ export default function AdminLayout() {
           <title>Admin — AtLa/BTS</title>
           <meta name="robots" content="noindex,nofollow" />
         </Helmet>
-        <p style={{ color: 'var(--muted)' }}>Verifying staff session…</p>
+        <p style={{ color: 'var(--muted)' }}>Verifying session…</p>
       </div>
     );
   }
 
+  const isAdmin = staffProfile?.role === 'admin';
+  const isEditor = staffProfile?.role === 'editor';
+  const canAccessBlog = isAdmin || isEditor;
   const newCount = leads.filter((l) => l.status === 'new').length;
   const newAppsCount = applications.filter((a) => a.status === 'new').length;
-  const isAdmin = staffProfile?.role === 'admin';
 
   return (
     <div className="adm-shell">
@@ -135,7 +141,7 @@ export default function AdminLayout() {
           <Logo />
           <div className="brand-txt">
             <b>AtLa/BTS</b>
-            <span>Admin Console</span>
+            <span>{isEditor ? 'Blog Studio' : 'Admin Console'}</span>
           </div>
         </div>
 
@@ -144,39 +150,45 @@ export default function AdminLayout() {
           <span>{staffProfile.role}</span>
         </div>
 
-        <button
-          type="button"
-          className={`adm-nav-btn ${section === 'leads' ? 'on' : ''}`}
-          onClick={() => setSection('leads')}
-        >
-          <span>Leads inbox</span>
-          {newCount > 0 && <span className="adm-badge">{newCount}</span>}
-        </button>
+        {!isEditor && (
+          <>
+            <button
+              type="button"
+              className={`adm-nav-btn ${section === 'leads' ? 'on' : ''}`}
+              onClick={() => setSection('leads')}
+            >
+              <span>Leads inbox</span>
+              {newCount > 0 && <span className="adm-badge">{newCount}</span>}
+            </button>
 
-        <button
-          type="button"
-          className={`adm-nav-btn ${section === 'applications' ? 'on' : ''}`}
-          onClick={() => setSection('applications')}
-        >
-          <span>Applications</span>
-          {newAppsCount > 0 && <span className="adm-badge">{newAppsCount}</span>}
-        </button>
+            <button
+              type="button"
+              className={`adm-nav-btn ${section === 'applications' ? 'on' : ''}`}
+              onClick={() => setSection('applications')}
+            >
+              <span>Applications</span>
+              {newAppsCount > 0 && <span className="adm-badge">{newAppsCount}</span>}
+            </button>
 
-        <button
-          type="button"
-          className={`adm-nav-btn ${section === 'insights' ? 'on' : ''}`}
-          onClick={() => setSection('insights')}
-        >
-          <span>Insights</span>
-        </button>
+            <button
+              type="button"
+              className={`adm-nav-btn ${section === 'insights' ? 'on' : ''}`}
+              onClick={() => setSection('insights')}
+            >
+              <span>Insights</span>
+            </button>
+          </>
+        )}
 
-        <button
-          type="button"
-          className={`adm-nav-btn ${section === 'blog' ? 'on' : ''}`}
-          onClick={() => setSection('blog')}
-        >
-          <span>Blog</span>
-        </button>
+        {canAccessBlog && (
+          <button
+            type="button"
+            className={`adm-nav-btn ${section === 'blog' ? 'on' : ''}`}
+            onClick={() => setSection('blog')}
+          >
+            <span>Blog</span>
+          </button>
+        )}
 
         {isAdmin && (
           <>
@@ -198,7 +210,11 @@ export default function AdminLayout() {
         )}
 
         <div className="adm-side-foot">
-          <Link to="/" className="btn btn-neu" style={{ justifyContent: 'center', padding: '10px 14px', fontSize: '0.82rem' }}>
+          <Link
+            to="/"
+            className="btn btn-neu"
+            style={{ justifyContent: 'center', padding: '10px 14px', fontSize: '0.82rem' }}
+          >
             View website
           </Link>
           <button
@@ -215,24 +231,26 @@ export default function AdminLayout() {
       <main className="adm-main">
         <div className="adm-topbar glass">
           <h1>
-            {section === 'leads' && 'Leads Inbox'}
-            {section === 'applications' && 'Applications'}
-            {section === 'insights' && 'Growth Insights'}
-            {section === 'blog' && 'Blog Manager'}
-            {section === 'catalogue' && 'Catalogue Manager'}
-            {section === 'staff' && 'Staff Access'}
+            {section === 'leads' && !isEditor && 'Leads Inbox'}
+            {section === 'applications' && !isEditor && 'Applications'}
+            {section === 'insights' && !isEditor && 'Growth Insights'}
+            {section === 'blog' && canAccessBlog && 'Blog Manager'}
+            {section === 'catalogue' && isAdmin && 'Catalogue Manager'}
+            {section === 'staff' && isAdmin && 'Staff Access'}
           </h1>
-          <button
-            type="button"
-            className="btn btn-neu"
-            style={{ padding: '9px 16px', fontSize: '0.82rem' }}
-            onClick={loadInbox}
-          >
-            Refresh
-          </button>
+          {!isEditor && section !== 'blog' && (
+            <button
+              type="button"
+              className="btn btn-neu"
+              style={{ padding: '9px 16px', fontSize: '0.82rem' }}
+              onClick={loadInbox}
+            >
+              Refresh
+            </button>
+          )}
         </div>
 
-        {section === 'leads' && (
+        {section === 'leads' && !isEditor && (
           <LeadsInbox
             leads={leads}
             staffList={staffList}
@@ -240,19 +258,27 @@ export default function AdminLayout() {
           />
         )}
 
-        {section === 'applications' && (
+        {section === 'applications' && !isEditor && (
           <ApplicationsInbox applications={applications} onUpdated={loadInbox} />
         )}
 
-        {section === 'insights' && <InsightsView leads={leads} />}
-        {section === 'blog' && <BlogManager />}
+        {section === 'insights' && !isEditor && <InsightsView leads={leads} />}
+
+        {section === 'blog' && canAccessBlog && (
+          <BlogManager
+            isAdmin={isAdmin}
+            isEditor={isEditor}
+            currentUserId={staffProfile.id}
+          />
+        )}
+
         {section === 'catalogue' && isAdmin && <CatalogueManager />}
         {section === 'staff' && isAdmin && (
           <StaffManager staffList={staffList} onRefresh={loadInbox} />
         )}
       </main>
 
-      {selectedLeadId && (
+      {selectedLeadId && !isEditor && (
         <LeadDetailDrawer
           leadId={selectedLeadId}
           staffList={staffList}
@@ -264,4 +290,3 @@ export default function AdminLayout() {
     </div>
   );
 }
-

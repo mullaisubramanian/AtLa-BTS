@@ -64,12 +64,16 @@ export async function saveBlogPost(post) {
       ? String(post.seo_description).trim().slice(0, 155)
       : null,
     author_name: String(post.author_name || 'AtLa/BTS Team').trim() || 'AtLa/BTS Team',
-    status: post.status === 'published' ? 'published' : 'draft',
+    status: ['draft', 'review', 'published'].includes(post.status) ? post.status : 'draft',
     published_at:
       post.status === 'published'
         ? post.published_at || new Date().toISOString()
         : post.published_at || null,
   };
+
+  if (!post.id && post.created_by) {
+    payload.created_by = post.created_by;
+  }
 
   if (post.id) {
     const { data, error } = await supabase
@@ -155,7 +159,7 @@ export async function triggerVercelRebuild({ action, slug }) {
     return { data: null, error: new Error('Supabase not configured') };
   }
   try {
-    const { data, error } = await supabase.functions.invoke('trigger-vercel-rebuild', {
+    const { data, error } = await supabase.functions.invoke('trigger-rebuild', {
       body: { action, slug },
     });
     return { data, error };
