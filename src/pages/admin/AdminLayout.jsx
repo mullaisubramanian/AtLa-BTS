@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useModals } from '../../context/ModalContext';
 import Logo from '../../components/Logo';
@@ -13,13 +13,29 @@ import StaffManager from './StaffManager';
 import BlogManager from './BlogManager';
 import './Admin.css';
 
+function getSectionFromPath(pathname) {
+  const clean = pathname.replace(/\/+$/, '');
+  if (clean === '/admin/blog') return 'blog';
+  if (clean === '/admin/applications') return 'applications';
+  if (clean === '/admin/insights') return 'insights';
+  if (clean === '/admin/catalogue') return 'catalogue';
+  if (clean === '/admin/staff') return 'staff';
+  if (clean === '/admin' || clean === '/admin/leads') return 'leads';
+  return null;
+}
+
 export default function AdminLayout() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { showToast } = useModals();
 
   const [checkingAuth, setCheckingAuth] = useState(true);
-  const [staffProfile, setStaffProfile] = useState(null);
-  const [section, setSection] = useState('leads');
+  const [authState, setAuthState] = useState({
+    isStaff: false,
+    isEditor: false,
+    isAdmin: false,
+    profile: null,
+  });
   const [leads, setLeads] = useState([]);
   const [applications, setApplications] = useState([]);
   const [staffList, setStaffList] = useState([]);
@@ -55,29 +71,48 @@ export default function AdminLayout() {
         navigate('/admin/login', { replace: true });
         return;
       }
-      const { data: staff } = await supabase
-        .from('staff_profiles')
-        .select('*')
-        .eq('id', user.id)
-        .maybeSingle();
 
-      if (!staff) {
+      const [staffRpc, editorRpc, adminRpc] = await Promise.all([
+        supabase.rpc('is_staff'),
+        supabase.rpc('is_editor'),
+        supabase.rpc('is_admin'),
+      ]);
+
+      const isStaff = staffRpc.data === true;
+      const isEditor = editorRpc.data === true;
+      const isAdmin = adminRpc.data === true;
+
+      if (!isStaff && !isEditor) {
         await supabase.auth.signOut();
         navigate('/admin/login', { replace: true });
         return;
       }
-      setStaffProfile(staff);
-      if (staff.role === 'editor') {
-        setSection('blog');
-      } else {
+
+      let profile = {
+        id: user.id,
+        full_name: user.user_metadata?.full_name || user.email || 'Blog Editor',
+        role: isEditor && !isStaff ? 'editor' : 'staff',
+      };
+
+      if (isStaff) {
+        const { data: staffRow } = await supabase
+          .from('staff_profiles')
+          .select('*')
+          .eq('id', user.id)
+          .maybeSingle();
+        if (staffRow) {
+          profile = staffRow;
+        }
         loadInbox();
       }
+
+      setAuthState({ isStaff, isEditor, isAdmin, profile });
       setCheckingAuth(false);
     });
   }, [navigate, loadInbox]);
 
   useEffect(() => {
-    if (!supabase || !staffProfile || staffProfile.role === 'editor') return;
+    if (!supabase || !authState.isStaff) return;
 
     const channel = supabase
       .channel('admin-leads-realtime')
@@ -104,7 +139,7 @@ export default function AdminLayout() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [staffProfile, loadInbox, showToast]);
+  }, [authState.isStaff, loadInbox, showToast]);
 
   const handleSignOut = async () => {
     if (supabase) await supabase.auth.signOut();
@@ -123,8 +158,21 @@ export default function AdminLayout() {
     );
   }
 
-  const isAdmin = staffProfile?.role === 'admin';
-  const isEditor = staffProfile?.role === 'editor';
+  const { isStaff, isEditor, isAdmin, profile } = authState;
+  const editorOnly = isEditor && !isStaff;
+  const sectionFromPath = getSectionFromPath(pathname);
+
+  // Editors may only access /admin/blog; redirect any other /admin/* URL to /admin/blog
+  if (editorOnly && sectionFromPath !== 'blog') {
+    return <Navigate to="/admin/blog" replace />;
+  }
+
+  // Unknown /admin/* paths or non-admin accessing admin-only sections redirect to /admin
+  if (!editorOnly && (!sectionFromPath || ((sectionFromPath === 'catalogue' || sectionFromPath === 'staff') && !isAdmin))) {
+    return <Navigate to="/admin" replace />;
+  }
+
+  const section = editorOnly ? 'blog' : sectionFromPath;
   const canAccessBlog = isAdmin || isEditor;
   const newCount = leads.filter((l) => l.status === 'new').length;
   const newAppsCount = applications.filter((a) => a.status === 'new').length;
@@ -141,21 +189,21 @@ export default function AdminLayout() {
           <Logo />
           <div className="brand-txt">
             <b>AtLa/BTS</b>
-            <span>{isEditor ? 'Blog Studio' : 'Admin Console'}</span>
+            <span>{editorOnly ? 'Blog Studio' : 'Admin Console'}</span>
           </div>
         </div>
 
         <div className="adm-side-user">
-          <b>{staffProfile.full_name}</b>
-          <span>{staffProfile.role}</span>
+          <b>{profile.full_name}</b>
+          <span>{profile.role}</span>
         </div>
 
-        {!isEditor && (
+        {isStaff && (
           <>
             <button
               type="button"
               className={`adm-nav-btn ${section === 'leads' ? 'on' : ''}`}
-              onClick={() => setSection('leads')}
+              onClick={() => navigate('/admin')}
             >
               <span>Leads inbox</span>
               {newCount > 0 && <span className="adm-badge">{newCount}</span>}
@@ -164,7 +212,7 @@ export default function AdminLayout() {
             <button
               type="button"
               className={`adm-nav-btn ${section === 'applications' ? 'on' : ''}`}
-              onClick={() => setSection('applications')}
+              onClick={() => navigate('/admin/applications')}
             >
               <span>Applications</span>
               {newAppsCount > 0 && <span className="adm-badge">{newAppsCount}</span>}
@@ -173,7 +221,7 @@ export default function AdminLayout() {
             <button
               type="button"
               className={`adm-nav-btn ${section === 'insights' ? 'on' : ''}`}
-              onClick={() => setSection('insights')}
+              onClick={() => navigate('/admin/insights')}
             >
               <span>Insights</span>
             </button>
@@ -184,7 +232,7 @@ export default function AdminLayout() {
           <button
             type="button"
             className={`adm-nav-btn ${section === 'blog' ? 'on' : ''}`}
-            onClick={() => setSection('blog')}
+            onClick={() => navigate('/admin/blog')}
           >
             <span>Blog</span>
           </button>
@@ -195,14 +243,14 @@ export default function AdminLayout() {
             <button
               type="button"
               className={`adm-nav-btn ${section === 'catalogue' ? 'on' : ''}`}
-              onClick={() => setSection('catalogue')}
+              onClick={() => navigate('/admin/catalogue')}
             >
               <span>Catalogue</span>
             </button>
             <button
               type="button"
               className={`adm-nav-btn ${section === 'staff' ? 'on' : ''}`}
-              onClick={() => setSection('staff')}
+              onClick={() => navigate('/admin/staff')}
             >
               <span>Staff</span>
             </button>
@@ -231,14 +279,14 @@ export default function AdminLayout() {
       <main className="adm-main">
         <div className="adm-topbar glass">
           <h1>
-            {section === 'leads' && !isEditor && 'Leads Inbox'}
-            {section === 'applications' && !isEditor && 'Applications'}
-            {section === 'insights' && !isEditor && 'Growth Insights'}
+            {section === 'leads' && isStaff && 'Leads Inbox'}
+            {section === 'applications' && isStaff && 'Applications'}
+            {section === 'insights' && isStaff && 'Growth Insights'}
             {section === 'blog' && canAccessBlog && 'Blog Manager'}
             {section === 'catalogue' && isAdmin && 'Catalogue Manager'}
             {section === 'staff' && isAdmin && 'Staff Access'}
           </h1>
-          {!isEditor && section !== 'blog' && (
+          {isStaff && section !== 'blog' && (
             <button
               type="button"
               className="btn btn-neu"
@@ -250,7 +298,7 @@ export default function AdminLayout() {
           )}
         </div>
 
-        {section === 'leads' && !isEditor && (
+        {section === 'leads' && isStaff && (
           <LeadsInbox
             leads={leads}
             staffList={staffList}
@@ -258,17 +306,17 @@ export default function AdminLayout() {
           />
         )}
 
-        {section === 'applications' && !isEditor && (
+        {section === 'applications' && isStaff && (
           <ApplicationsInbox applications={applications} onUpdated={loadInbox} />
         )}
 
-        {section === 'insights' && !isEditor && <InsightsView leads={leads} />}
+        {section === 'insights' && isStaff && <InsightsView leads={leads} />}
 
         {section === 'blog' && canAccessBlog && (
           <BlogManager
             isAdmin={isAdmin}
             isEditor={isEditor}
-            currentUserId={staffProfile.id}
+            currentUserId={profile.id}
           />
         )}
 
@@ -278,11 +326,11 @@ export default function AdminLayout() {
         )}
       </main>
 
-      {selectedLeadId && !isEditor && (
+      {selectedLeadId && isStaff && (
         <LeadDetailDrawer
           leadId={selectedLeadId}
           staffList={staffList}
-          currentUserId={staffProfile.id}
+          currentUserId={profile.id}
           onClose={() => setSelectedLeadId(null)}
           onUpdated={loadInbox}
         />

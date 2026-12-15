@@ -5,6 +5,16 @@ import { supabase } from '../../lib/supabase';
 import Logo from '../../components/Logo';
 import './Admin.css';
 
+async function resolveAdminRole() {
+  const [staffRes, editorRes] = await Promise.all([
+    supabase.rpc('is_staff'),
+    supabase.rpc('is_editor'),
+  ]);
+  const isStaff = staffRes.data === true;
+  const isEditor = editorRes.data === true;
+  return { isStaff, isEditor };
+}
+
 export default function AdminLogin() {
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
@@ -17,13 +27,11 @@ export default function AdminLogin() {
     supabase.auth.getSession().then(async ({ data }) => {
       const user = data?.session?.user;
       if (!user) return;
-      const { data: staff } = await supabase
-        .from('staff_profiles')
-        .select('id')
-        .eq('id', user.id)
-        .maybeSingle();
-      if (staff) {
+      const { isStaff, isEditor } = await resolveAdminRole();
+      if (isStaff) {
         navigate('/admin', { replace: true });
+      } else if (isEditor) {
+        navigate('/admin/blog', { replace: true });
       }
     });
   }, [navigate]);
@@ -48,13 +56,9 @@ export default function AdminLogin() {
       return;
     }
 
-    const { data: staff, error: staffErr } = await supabase
-      .from('staff_profiles')
-      .select('id, role')
-      .eq('id', data.user.id)
-      .maybeSingle();
+    const { isStaff, isEditor } = await resolveAdminRole();
 
-    if (staffErr || !staff) {
+    if (!isStaff && !isEditor) {
       await supabase.auth.signOut();
       setLoading(false);
       setErrorMsg('Not authorised');
@@ -62,7 +66,7 @@ export default function AdminLogin() {
     }
 
     setLoading(false);
-    navigate('/admin', { replace: true });
+    navigate(isStaff ? '/admin' : '/admin/blog', { replace: true });
   };
 
   return (
@@ -134,4 +138,3 @@ export default function AdminLogin() {
     </div>
   );
 }
-
