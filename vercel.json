@@ -9,6 +9,8 @@
     { "source": "/service-cocktail", "destination": "/service-cocktail/index.html" },
     { "source": "/packages", "destination": "/packages/index.html" },
     { "source": "/academy", "destination": "/academy/index.html" },
+    { "source": "/blog", "destination": "/blog/index.html" },
+    { "source": "/blog/:slug", "destination": "/blog/:slug/index.html" },
     { "source": "/contact", "destination": "/contact/index.html" },
     { "source": "/get-started", "destination": "/get-started/index.html" },
     { "source": "/privacy", "destination": "/privacy/index.html" },

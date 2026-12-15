@@ -1,7 +1,7 @@
 import { Helmet } from 'react-helmet-async';
 
-const SITE_URL = 'https://www.atlabts.com';
-const OG_IMAGE = `${SITE_URL}/og-image.png`;
+export const SITE_URL = 'https://www.atlabts.com';
+const DEFAULT_OG_IMAGE = `${SITE_URL}/og-image.png`;
 
 const BASE_SCHEMA = {
   '@context': 'https://schema.org',
@@ -10,7 +10,7 @@ const BASE_SCHEMA = {
   url: SITE_URL,
   email: 'hello@atlabts.com',
   logo: `${SITE_URL}/logo.png`,
-  image: OG_IMAGE,
+  image: DEFAULT_OG_IMAGE,
   areaServed: [
     { '@type': 'City', name: 'Coimbatore' },
     { '@type': 'State', name: 'Tamil Nadu' },
@@ -26,12 +26,16 @@ export default function Seo({
   title,
   description,
   path = '/',
+  image = '',
+  type = 'website',
   breadcrumbs = null,
   extraSchema = null,
   noIndex = false,
 }) {
   const normalizedPath = path === '/' ? '/' : path.startsWith('/') ? path : `/${path}`;
   const canonicalUrl = `${SITE_URL}${normalizedPath}`;
+  const resolvedImage = image && /^https?:\/\//i.test(image) ? image : DEFAULT_OG_IMAGE;
+  const isDefaultImage = resolvedImage === DEFAULT_OG_IMAGE;
 
   const schemas = [BASE_SCHEMA];
 
@@ -63,22 +67,21 @@ export default function Seo({
       ) : (
         <link rel="canonical" href={canonicalUrl} />
       )}
-      <meta property="og:type" content="website" />
+      <meta property="og:type" content={type} />
       <meta property="og:site_name" content="AtLa/BTS" />
       <meta property="og:url" content={canonicalUrl} />
       <meta property="og:title" content={title} />
       <meta property="og:description" content={description} />
-      <meta property="og:image" content={OG_IMAGE} />
-      <meta property="og:image:width" content="1200" />
-      <meta property="og:image:height" content="630" />
+      <meta property="og:image" content={resolvedImage} />
+      {isDefaultImage && <meta property="og:image:width" content="1200" />}
+      {isDefaultImage && <meta property="og:image:height" content="630" />}
       <meta name="twitter:card" content="summary_large_image" />
       <meta name="twitter:title" content={title} />
       <meta name="twitter:description" content={description} />
-      <meta name="twitter:image" content={OG_IMAGE} />
+      <meta name="twitter:image" content={resolvedImage} />
       {!noIndex && (
         <script type="application/ld+json">{JSON.stringify(schemas)}</script>
       )}
     </Helmet>
   );
 }
-

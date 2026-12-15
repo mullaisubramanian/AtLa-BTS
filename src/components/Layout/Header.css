@@ -85,14 +85,14 @@
   width: 22px;
 }
 
-@media (max-width: 1200px) {
+@media (max-width: 1240px) {
   .nav-links a {
-    padding: 9px 10px;
-    font-size: 0.82rem;
+    padding: 9px 9px;
+    font-size: 0.8rem;
   }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1020px) {
   .nav-links {
     display: none;
   }

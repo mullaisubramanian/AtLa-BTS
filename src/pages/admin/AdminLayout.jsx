@@ -10,6 +10,7 @@ import LeadDetailDrawer from './LeadDetailDrawer';
 import InsightsView from './InsightsView';
 import CatalogueManager from './CatalogueManager';
 import StaffManager from './StaffManager';
+import BlogManager from './BlogManager';
 import './Admin.css';
 
 export default function AdminLayout() {
@@ -169,6 +170,14 @@ export default function AdminLayout() {
           <span>Insights</span>
         </button>
 
+        <button
+          type="button"
+          className={`adm-nav-btn ${section === 'blog' ? 'on' : ''}`}
+          onClick={() => setSection('blog')}
+        >
+          <span>Blog</span>
+        </button>
+
         {isAdmin && (
           <>
             <button
@@ -209,6 +218,7 @@ export default function AdminLayout() {
             {section === 'leads' && 'Leads Inbox'}
             {section === 'applications' && 'Applications'}
             {section === 'insights' && 'Growth Insights'}
+            {section === 'blog' && 'Blog Manager'}
             {section === 'catalogue' && 'Catalogue Manager'}
             {section === 'staff' && 'Staff Access'}
           </h1>
@@ -235,6 +245,7 @@ export default function AdminLayout() {
         )}
 
         {section === 'insights' && <InsightsView leads={leads} />}
+        {section === 'blog' && <BlogManager />}
         {section === 'catalogue' && isAdmin && <CatalogueManager />}
         {section === 'staff' && isAdmin && (
           <StaffManager staffList={staffList} onRefresh={loadInbox} />

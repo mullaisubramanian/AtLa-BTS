@@ -15,6 +15,7 @@ import '@fontsource/plus-jakarta-sans/700.css';
 import './styles/tokens.css';
 import './styles/forms.css';
 import { CatalogueProvider } from './context/CatalogueContext';
+import { BlogProvider } from './context/BlogContext';
 import { ModalProvider } from './context/ModalContext';
 import { ContactPrefillProvider } from './context/ContactPrefillContext';
 import App from './App';
@@ -29,11 +30,13 @@ const appTree = (
     <HelmetProvider>
       <BrowserRouter>
         <CatalogueProvider>
-          <ContactPrefillProvider>
-            <ModalProvider>
-              <App />
-            </ModalProvider>
-          </ContactPrefillProvider>
+          <BlogProvider>
+            <ContactPrefillProvider>
+              <ModalProvider>
+                <App />
+              </ModalProvider>
+            </ContactPrefillProvider>
+          </BlogProvider>
         </CatalogueProvider>
       </BrowserRouter>
     </HelmetProvider>

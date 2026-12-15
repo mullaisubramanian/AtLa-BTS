@@ -3,7 +3,7 @@
   list-style: none;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1020px) {
   .mobile-menu {
     position: fixed;
     top: 80px;

@@ -6,6 +6,7 @@ export const NAV_ITEMS = [
   { to: '/service-cocktail', label: 'Service Cocktail' },
   { to: '/packages', label: 'Packages' },
   { to: '/academy', label: 'Academy' },
+  { to: '/blog', label: 'Blog' },
   { to: '/contact', label: 'Contact' },
 ];
 
