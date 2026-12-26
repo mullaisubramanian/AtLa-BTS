@@ -5,9 +5,8 @@ import { useFocusTrap } from '../../lib/useFocusTrap';
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 export default function CareerInterestModal({ interest, defaultTrack = 'not_sure', onClose }) {
-  const dialogRef = useRef(null);
   const nameRef = useRef(null);
-  useFocusTrap(dialogRef, Boolean(interest));
+  const trapRef = useFocusTrap(Boolean(interest), onClose);
 
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
@@ -22,15 +21,10 @@ export default function CareerInterestModal({ interest, defaultTrack = 'not_sure
     setTrack(defaultTrack);
     setMessage({ type: '', text: '' });
     const timer = setTimeout(() => nameRef.current?.focus(), 60);
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
     return () => {
       clearTimeout(timer);
-      window.removeEventListener('keydown', onKeyDown);
     };
-  }, [interest, defaultTrack, onClose]);
+  }, [interest, defaultTrack]);
 
   if (!interest) return null;
 
@@ -120,7 +114,7 @@ export default function CareerInterestModal({ interest, defaultTrack = 'not_sure
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="st-modal" ref={dialogRef}>
+      <div className="st-modal" ref={trapRef}>
         <div className="st-modal-head">
           <div>
             <span className="st-num">{isSimulation ? 'FREE · ONLINE' : 'FOR STUDIO ADMISSION'}</span>

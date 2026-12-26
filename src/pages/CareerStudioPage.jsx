@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import Seo from '../components/Seo';
 import StudioSvgDefs from '../components/studio/StudioSvgDefs';
@@ -17,6 +17,7 @@ export default function CareerStudioPage({ initialTrack = 'exec', scrollToRoad =
   const { hash } = useLocation();
   const [track, setTrack] = useState(initialTrack);
   const [modalInterest, setModalInterest] = useState(null); // null | 'simulation' | 'entrance_test'
+  const handleCloseModal = useCallback(() => setModalInterest(null), []);
 
   useRevealObserver(rootRef, track);
 
@@ -168,7 +169,7 @@ export default function CareerStudioPage({ initialTrack = 'exec', scrollToRoad =
       <CareerInterestModal
         interest={modalInterest}
         defaultTrack={defaultModalTrack}
-        onClose={() => setModalInterest(null)}
+        onClose={handleCloseModal}
       />
     </div>
   );
