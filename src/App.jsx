@@ -1,24 +1,17 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import BackgroundBlobs from './components/Layout/BackgroundBlobs';
-import Header from './components/Layout/Header';
-import Footer from './components/Layout/Footer';
-import FloatingTalkButton from './components/Layout/FloatingTalkButton';
+import SiteHeader from './components/studio/SiteHeader';
+import SiteFooter from './components/studio/SiteFooter';
 import Toast from './components/Layout/Toast';
 import PracticeModal from './components/PracticeModal';
 import AskModal from './components/AskAtla/AskModal';
 import QuickEnquiryModal from './components/QuickEnquiryModal';
-import SlashPopup from './components/SlashPopup';
 import { track } from './lib/api';
 import { initTracking } from './lib/session';
-import Home from './pages/Home';
-import About from './pages/About';
-import Services from './pages/Services';
-import Cocktail from './pages/Cocktail';
-import Packages from './pages/Packages';
-import Academy from './pages/Academy';
-import Contact from './pages/Contact';
-import GetStarted from './pages/GetStarted';
+import FrontDoorPage from './pages/FrontDoorPage';
+import BusinessStudioPage from './pages/BusinessStudioPage';
+import CareerStudioPage from './pages/CareerStudioPage';
 import Team from './pages/Team';
 import Blog from './pages/Blog';
 import BlogPost from './pages/BlogPost';
@@ -28,6 +21,15 @@ import NotFound from './pages/NotFound';
 
 const AdminLogin = lazy(() => import('./pages/admin/AdminLogin'));
 const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'));
+
+function isStudioRoute(pathname) {
+  return (
+    pathname === '/' ||
+    pathname === '/business' ||
+    pathname === '/business/' ||
+    pathname.startsWith('/careers')
+  );
+}
 
 function ScrollAndTrackManager() {
   const { pathname, hash } = useLocation();
@@ -57,6 +59,7 @@ function ScrollAndTrackManager() {
 export default function App() {
   const { pathname } = useLocation();
   const isAdminRoute = pathname.startsWith('/admin');
+  const studio = isStudioRoute(pathname);
 
   if (isAdminRoute) {
     return (
@@ -86,33 +89,41 @@ export default function App() {
   return (
     <>
       <ScrollAndTrackManager />
-      <BackgroundBlobs />
-      <Header />
+      {!studio && <BackgroundBlobs />}
+      <SiteHeader />
       <main>
         <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/about" element={<About />} />
-          <Route path="/services" element={<Services />} />
-          <Route path="/service-cocktail" element={<Cocktail />} />
-          <Route path="/packages" element={<Packages />} />
-          <Route path="/academy" element={<Academy />} />
-          <Route path="/contact" element={<Contact />} />
-          <Route path="/get-started" element={<GetStarted />} />
+          <Route path="/" element={<FrontDoorPage />} />
+          <Route path="/business" element={<BusinessStudioPage />} />
+          <Route path="/careers" element={<CareerStudioPage initialTrack="exec" />} />
+          <Route
+            path="/careers/executive"
+            element={<CareerStudioPage initialTrack="exec" scrollToRoad />}
+          />
+          <Route
+            path="/careers/fresher"
+            element={<CareerStudioPage initialTrack="fresh" scrollToRoad />}
+          />
+          <Route path="/service-cocktail" element={<Navigate to="/business" replace />} />
+          <Route path="/packages" element={<Navigate to="/business" replace />} />
+          <Route path="/get-started" element={<Navigate to="/business" replace />} />
+          <Route path="/contact" element={<Navigate to="/business" replace />} />
           <Route path="/team" element={<Team />} />
           <Route path="/blog" element={<Blog />} />
           <Route path="/blog/:slug" element={<BlogPost />} />
-          <Route path="/careers" element={<Navigate to="/team" replace />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/terms" element={<Terms />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
-      <Footer />
-      <FloatingTalkButton />
-      <PracticeModal />
-      <AskModal />
-      <QuickEnquiryModal />
-      <SlashPopup />
+      <SiteFooter />
+      {!studio && (
+        <>
+          <PracticeModal />
+          <AskModal />
+          <QuickEnquiryModal />
+        </>
+      )}
       <Toast />
     </>
   );

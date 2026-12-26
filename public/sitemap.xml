@@ -2,51 +2,38 @@
 <urlset xmlns="http://www.sitemaps.com/schemas/sitemap/0.9">
   <url>
     <loc>https://www.atlabts.com/</loc>
-    <lastmod>2026-11-28</lastmod>
+    <lastmod>2026-12-26</lastmod>
   </url>
   <url>
-    <loc>https://www.atlabts.com/about</loc>
-    <lastmod>2026-11-28</lastmod>
+    <loc>https://www.atlabts.com/business</loc>
+    <lastmod>2026-12-26</lastmod>
   </url>
   <url>
-    <loc>https://www.atlabts.com/services</loc>
-    <lastmod>2026-11-28</lastmod>
+    <loc>https://www.atlabts.com/careers</loc>
+    <lastmod>2026-12-26</lastmod>
   </url>
   <url>
-    <loc>https://www.atlabts.com/service-cocktail</loc>
-    <lastmod>2026-11-28</lastmod>
+    <loc>https://www.atlabts.com/careers/executive</loc>
+    <lastmod>2026-12-26</lastmod>
   </url>
   <url>
-    <loc>https://www.atlabts.com/packages</loc>
-    <lastmod>2026-11-28</lastmod>
-  </url>
-  <url>
-    <loc>https://www.atlabts.com/academy</loc>
-    <lastmod>2026-11-28</lastmod>
+    <loc>https://www.atlabts.com/careers/fresher</loc>
+    <lastmod>2026-12-26</lastmod>
   </url>
   <url>
     <loc>https://www.atlabts.com/blog</loc>
-    <lastmod>2026-12-15</lastmod>
-  </url>
-  <url>
-    <loc>https://www.atlabts.com/contact</loc>
-    <lastmod>2026-11-28</lastmod>
-  </url>
-  <url>
-    <loc>https://www.atlabts.com/get-started</loc>
-    <lastmod>2026-11-28</lastmod>
-  </url>
-  <url>
-    <loc>https://www.atlabts.com/team</loc>
-    <lastmod>2026-11-28</lastmod>
+    <lastmod>2026-12-26</lastmod>
   </url>
   <url>
     <loc>https://www.atlabts.com/privacy</loc>
-    <lastmod>2026-11-28</lastmod>
+    <lastmod>2026-12-26</lastmod>
   </url>
   <url>
     <loc>https://www.atlabts.com/terms</loc>
-    <lastmod>2026-11-28</lastmod>
+    <lastmod>2026-12-26</lastmod>
+  </url>
+  <url>
+    <loc>https://www.atlabts.com/team</loc>
+    <lastmod>2026-12-26</lastmod>
   </url>
 </urlset>
-

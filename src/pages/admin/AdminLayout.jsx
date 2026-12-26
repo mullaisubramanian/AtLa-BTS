@@ -6,6 +6,8 @@ import { useModals } from '../../context/ModalContext';
 import Logo from '../../components/Logo';
 import LeadsInbox from './LeadsInbox';
 import ApplicationsInbox from './ApplicationsInbox';
+import BusinessProblemsInbox from './BusinessProblemsInbox';
+import CareerInterestInbox from './CareerInterestInbox';
 import LeadDetailDrawer from './LeadDetailDrawer';
 import InsightsView from './InsightsView';
 import CatalogueManager from './CatalogueManager';
@@ -17,6 +19,8 @@ function getSectionFromPath(pathname) {
   const clean = pathname.replace(/\/+$/, '');
   if (clean === '/admin/blog') return 'blog';
   if (clean === '/admin/applications') return 'applications';
+  if (clean === '/admin/business-problems') return 'business_problems';
+  if (clean === '/admin/career-interest') return 'career_interest';
   if (clean === '/admin/insights') return 'insights';
   if (clean === '/admin/catalogue') return 'catalogue';
   if (clean === '/admin/staff') return 'staff';
@@ -38,12 +42,16 @@ export default function AdminLayout() {
   });
   const [leads, setLeads] = useState([]);
   const [applications, setApplications] = useState([]);
+  const [problems, setProblems] = useState([]);
+  const [problemsError, setProblemsError] = useState('');
+  const [careerInterest, setCareerInterest] = useState([]);
+  const [careerInterestError, setCareerInterestError] = useState('');
   const [staffList, setStaffList] = useState([]);
   const [selectedLeadId, setSelectedLeadId] = useState(null);
 
   const loadInbox = useCallback(async () => {
     if (!supabase) return;
-    const [leadsRes, appsRes, staffRes] = await Promise.all([
+    const [leadsRes, appsRes, staffRes, problemsRes, interestRes] = await Promise.all([
       supabase
         .from('v_lead_inbox')
         .select('*')
@@ -53,10 +61,30 @@ export default function AdminLayout() {
         .select('*')
         .order('created_at', { ascending: false }),
       supabase.from('staff_profiles').select('*').order('full_name'),
+      supabase
+        .from('business_problems')
+        .select('*')
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('career_interest')
+        .select('*')
+        .order('created_at', { ascending: false }),
     ]);
     if (leadsRes.data) setLeads(leadsRes.data);
     if (appsRes.data) setApplications(appsRes.data);
     if (staffRes.data) setStaffList(staffRes.data);
+    if (problemsRes.error) {
+      setProblemsError(problemsRes.error.message || 'Unable to load table');
+    } else {
+      setProblemsError('');
+      if (problemsRes.data) setProblems(problemsRes.data);
+    }
+    if (interestRes.error) {
+      setCareerInterestError(interestRes.error.message || 'Unable to load table');
+    } else {
+      setCareerInterestError('');
+      if (interestRes.data) setCareerInterest(interestRes.data);
+    }
   }, []);
 
   useEffect(() => {
@@ -176,6 +204,8 @@ export default function AdminLayout() {
   const canAccessBlog = isAdmin || isEditor;
   const newCount = leads.filter((l) => l.status === 'new').length;
   const newAppsCount = applications.filter((a) => a.status === 'new').length;
+  const newProblemsCount = problems.filter((p) => p.status === 'new').length;
+  const newInterestCount = careerInterest.filter((c) => c.status === 'new').length;
 
   return (
     <div className="adm-shell">
@@ -207,6 +237,24 @@ export default function AdminLayout() {
             >
               <span>Leads inbox</span>
               {newCount > 0 && <span className="adm-badge">{newCount}</span>}
+            </button>
+
+            <button
+              type="button"
+              className={`adm-nav-btn ${section === 'business_problems' ? 'on' : ''}`}
+              onClick={() => navigate('/admin/business-problems')}
+            >
+              <span>Business problems</span>
+              {newProblemsCount > 0 && <span className="adm-badge">{newProblemsCount}</span>}
+            </button>
+
+            <button
+              type="button"
+              className={`adm-nav-btn ${section === 'career_interest' ? 'on' : ''}`}
+              onClick={() => navigate('/admin/career-interest')}
+            >
+              <span>Career interest</span>
+              {newInterestCount > 0 && <span className="adm-badge">{newInterestCount}</span>}
             </button>
 
             <button
@@ -280,6 +328,8 @@ export default function AdminLayout() {
         <div className="adm-topbar glass">
           <h1>
             {section === 'leads' && isStaff && 'Leads Inbox'}
+            {section === 'business_problems' && isStaff && 'Business Problems'}
+            {section === 'career_interest' && isStaff && 'Career Interest'}
             {section === 'applications' && isStaff && 'Applications'}
             {section === 'insights' && isStaff && 'Growth Insights'}
             {section === 'blog' && canAccessBlog && 'Blog Manager'}
@@ -303,6 +353,22 @@ export default function AdminLayout() {
             leads={leads}
             staffList={staffList}
             onSelectLead={(id) => setSelectedLeadId(id)}
+          />
+        )}
+
+        {section === 'business_problems' && isStaff && (
+          <BusinessProblemsInbox
+            problems={problems}
+            loadError={problemsError}
+            onUpdated={loadInbox}
+          />
+        )}
+
+        {section === 'career_interest' && isStaff && (
+          <CareerInterestInbox
+            items={careerInterest}
+            loadError={careerInterestError}
+            onUpdated={loadInbox}
           />
         )}
 

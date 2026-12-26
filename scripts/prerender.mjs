@@ -11,17 +11,14 @@ const SITE_URL = 'https://www.atlabts.com';
 
 const PUBLIC_ROUTES = [
   '/',
-  '/about',
-  '/services',
-  '/service-cocktail',
-  '/packages',
-  '/academy',
+  '/business',
+  '/careers',
+  '/careers/executive',
+  '/careers/fresher',
   '/blog',
-  '/contact',
-  '/get-started',
-  '/team',
   '/privacy',
   '/terms',
+  '/team',
 ];
 
 function loadEnvFallback() {

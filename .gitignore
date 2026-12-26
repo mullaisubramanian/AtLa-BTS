@@ -18,3 +18,6 @@ dist-ssr
 # Editor
 .DS_Store
 
+# Supabase CLI temp files
+supabase/.temp/
+

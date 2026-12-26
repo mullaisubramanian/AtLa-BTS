@@ -1,18 +1,18 @@
 {
   "redirects": [
-    { "source": "/careers", "destination": "/team", "permanent": true }
+    { "source": "/service-cocktail", "destination": "/business", "permanent": true },
+    { "source": "/packages", "destination": "/business", "permanent": true },
+    { "source": "/get-started", "destination": "/business", "permanent": true },
+    { "source": "/contact", "destination": "/business", "permanent": true }
   ],
   "rewrites": [
-    { "source": "/about", "destination": "/about/index.html" },
+    { "source": "/business", "destination": "/business/index.html" },
+    { "source": "/careers", "destination": "/careers/index.html" },
+    { "source": "/careers/executive", "destination": "/careers/executive/index.html" },
+    { "source": "/careers/fresher", "destination": "/careers/fresher/index.html" },
     { "source": "/team", "destination": "/team/index.html" },
-    { "source": "/services", "destination": "/services/index.html" },
-    { "source": "/service-cocktail", "destination": "/service-cocktail/index.html" },
-    { "source": "/packages", "destination": "/packages/index.html" },
-    { "source": "/academy", "destination": "/academy/index.html" },
     { "source": "/blog", "destination": "/blog/index.html" },
     { "source": "/blog/:slug", "destination": "/blog/:slug/index.html" },
-    { "source": "/contact", "destination": "/contact/index.html" },
-    { "source": "/get-started", "destination": "/get-started/index.html" },
     { "source": "/privacy", "destination": "/privacy/index.html" },
     { "source": "/terms", "destination": "/terms/index.html" },
     { "source": "/admin", "destination": "/admin.html" },
