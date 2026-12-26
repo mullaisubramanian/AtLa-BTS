@@ -74,11 +74,13 @@ export default function BusinessStudioPage() {
             </div>
           </div>
 
-          <AtlaLayer
-            beforeSvg={SCENES.bizB()}
-            afterSvg={SCENES.bizA()}
-            labels={['Short-staffed', 'With the AtLa team']}
-          />
+          <div className="st-rv">
+            <AtlaLayer
+              beforeSvg={SCENES.bizB()}
+              afterSvg={SCENES.bizA()}
+              labels={['Short-staffed', 'With the AtLa team']}
+            />
+          </div>
 
           <ProblemPicker onPickProblem={handlePickProblem} />
         </div>

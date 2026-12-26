@@ -305,7 +305,13 @@ export default function CareerRoad({ track }) {
   const travSvgMarkup = person(0, 0, 0.36, { shirt: data.shirt, pants: '#2e3a40' });
 
   return (
-    <div ref={roadRef} className={`st-road st-rv${isFork ? ' fork' : ''}`} id="road">
+    <div className="st-rv">
+      <div
+        ref={roadRef}
+        className={`st-road${isFork ? ' fork' : ''}`}
+        data-state={phase}
+        id="road"
+      >
       <div className="st-road-top">
         <h3>{data.title}</h3>
         <span className={`st-hint${hint.wait ? ' wait' : ''}`}>{hint.text}</span>
@@ -433,6 +439,7 @@ export default function CareerRoad({ track }) {
         <button type="button" onClick={resetRoad}>
           Start again
         </button>
+      </div>
       </div>
     </div>
   );

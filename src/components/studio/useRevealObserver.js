@@ -10,8 +10,13 @@ export function useRevealObserver(containerRef, depKey) {
     const els = [...root.querySelectorAll('.st-rv')];
     if (!els.length) return undefined;
 
+    const markRevealed = (el) => {
+      el.classList.add('in');
+      el.dataset.revealed = 'true';
+    };
+
     if (reduced || typeof IntersectionObserver === 'undefined') {
-      els.forEach((el) => el.classList.add('in'));
+      els.forEach(markRevealed);
       return undefined;
     }
 
@@ -19,7 +24,7 @@ export function useRevealObserver(containerRef, depKey) {
       const vh = window.innerHeight || 900;
       els.forEach((el) => {
         const rect = el.getBoundingClientRect();
-        if (rect.top < vh) el.classList.add('in');
+        if (rect.top < vh) markRevealed(el);
       });
     };
 
@@ -27,7 +32,7 @@ export function useRevealObserver(containerRef, depKey) {
       (entries) => {
         entries.forEach((entry) => {
           if (entry.isIntersecting) {
-            entry.target.classList.add('in');
+            markRevealed(entry.target);
             io.unobserve(entry.target);
           }
         });

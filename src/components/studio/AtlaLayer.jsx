@@ -60,7 +60,7 @@ export default function AtlaLayer({ beforeSvg, afterSvg, labels }) {
   const dataAt = pct <= 0 ? '0' : pct >= 100 ? '1' : 'm';
 
   return (
-    <div className="st-lyr st-rv">
+    <div className="st-lyr">
       <div
         ref={stageRef}
         className={`st-lyr-stage${idle ? ' idle' : ''}${snap ? ' snap' : ''}`}

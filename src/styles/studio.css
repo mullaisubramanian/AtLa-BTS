@@ -1972,7 +1972,8 @@ body.is-studio {
   transition: opacity 0.8s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.st-rv.in {
+.st-rv.in,
+.st-rv[data-revealed='true'] {
   opacity: 1;
   transform: none;
 }

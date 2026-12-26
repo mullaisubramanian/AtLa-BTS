@@ -120,12 +120,14 @@ export default function CareerStudioPage({ initialTrack = 'exec', scrollToRoad =
             <p>Drag the AtLa layer across the picture. Drag it back to see where you&apos;d still be.</p>
           </div>
 
-          <AtlaLayer
-            key={track}
-            beforeSvg={SCENES[`${track}B`]()}
-            afterSvg={SCENES[`${track}A`]()}
-            labels={trackData.lab}
-          />
+          <div className="st-rv">
+            <AtlaLayer
+              key={track}
+              beforeSvg={SCENES[`${track}B`]()}
+              afterSvg={SCENES[`${track}A`]()}
+              labels={trackData.lab}
+            />
+          </div>
 
           <div className="st-det st-rv" id="det">
             {trackData.det.map((item, i) => (
